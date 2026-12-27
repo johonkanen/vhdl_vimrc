@@ -1,7 +1,7 @@
 return {
     "nvim-telescope/telescope.nvim",
 
-    tag = "0.1.5",
+    tag = "v0.2.2",
 
     dependencies = {
         "nvim-lua/plenary.nvim",
@@ -11,24 +11,31 @@ return {
 
     config = function()
         require('telescope').setup({
-          file_ignore_patterns = { ".git\\", "node_modules\\", "target\\" },
+          defaults = {
+            -- Lua patterns, matched against the path
+            file_ignore_patterns = {
+              "^%.git/", "/%.git/",
+              "^node_modules/", "/node_modules/",
+              "^target/", "/target/",
+            },
+            -- rg respects .gitignore by itself inside git repos
+            vimgrep_arguments = {
+              'rg',
+              '--color=never',
+              '--no-heading',
+              '--with-filename',
+              '--line-number',
+              '--column',
+              '--smart-case',
+              '--glob=!**/.git/*',    -- Ignore .git directory
+              '--hidden',             -- Include hidden files
+            },
+          },
           extensions = {
             ["ui-select"] = {
               require("telescope.themes").get_dropdown({}),
             },
           },
-    vimgrep_arguments = {
-      'rg',
-      '--color=never',
-      '--no-heading',
-      '--with-filename',
-      '--line-number',
-      '--column',
-      '--smart-case',
-      '--glob=!**/.git/*',    -- Ignore .git directory
-      '--hidden',             -- Include hidden files
-      '--ignore-file', '.gitignore', -- Respect .gitignore
-    },
         })
 
         require('telescope').load_extension('ui-select')

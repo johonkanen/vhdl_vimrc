@@ -2,6 +2,7 @@
     'hrsh7th/nvim-cmp',
     config = function()
       local cmp = require('cmp')
+      local cmp_select = { behavior = cmp.SelectBehavior.Select }
 
       -- Define a function to check if there are words before the cursor
       local has_words_before = function()
@@ -15,7 +16,12 @@
             require('luasnip').lsp_expand(args.body)  -- Use LuaSnip for snippets
           end,
         },
-        mapping = {
+        mapping = cmp.mapping.preset.insert({
+          ['<C-p>'] = cmp.mapping.select_prev_item(cmp_select),
+          ['<C-n>'] = cmp.mapping.select_next_item(cmp_select),
+          ['<C-y>'] = cmp.mapping.confirm({ select = true }),
+          ['<C-Space>'] = cmp.mapping.complete(),
+
           ['<Tab>'] = cmp.mapping(function(fallback)
             if cmp.visible() then
               cmp.select_next_item()
@@ -37,16 +43,18 @@
               fallback()
             end
           end, { 'i', 's' }),
-        },
-        sources = {
+        }),
+        -- buffer words are only offered when the first group has nothing
+        sources = cmp.config.sources({
           { name = 'nvim_lsp' },
-          { name = 'buffer' },
-          { name = 'path' },
           { name = 'luasnip' }, -- For snippets
-        },
+          { name = 'path' },
+        }, {
+          { name = 'buffer' },
+        }),
       })
     end,
-    requires = {
+    dependencies = {
       'hrsh7th/cmp-nvim-lsp',
       'hrsh7th/cmp-buffer',
       'hrsh7th/cmp-path',

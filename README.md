@@ -63,7 +63,8 @@ Focusing the split lands you in normal mode (press `i`/`a` to type a prompt).
 - Opening `nvim` with no file (or on a directory) in a project that has past
   sessions pops up the session picker. Disable with
   `vim.g.claude_session_prompt = false`.
-- The usage widget opens automatically with the Claude split. Disable with
+- The usage widget opens automatically with the Claude split and also shows the
+  model behind the latest reply. Disable with
   `vim.g.claude_usage_widget = false`. It needs `ccusage` (global binary or
   `npx ccusage@latest`).
 - Session labels are stored per project in

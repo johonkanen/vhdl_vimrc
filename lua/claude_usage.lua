@@ -1,5 +1,6 @@
 -- A small floating widget (top-right) showing the current Claude Code 5-hour
--- usage block: spend, tokens, and time until the block resets.
+-- usage block: spend, tokens, and time until the block resets, plus the model
+-- that wrote the latest reply in this project's most recent session.
 --
 -- Data comes from `ccusage` (https://github.com/ryoppippi/ccusage), which reads
 -- ~/.claude/projects/*.jsonl. A global `ccusage` binary is used if present,
@@ -10,6 +11,7 @@ local uv = vim.uv or vim.loop
 
 local REFRESH_MS = 30000 -- re-render (local countdown) cadence
 local REFETCH_S = 55 -- re-run ccusage no more often than this
+local MAX_TAIL = 4 * 1024 * 1024 -- look no further back than this in a transcript for the model
 
 local state = {
     win = nil,
@@ -41,6 +43,70 @@ local function fmt_dur(secs)
         return string.format("%dh%02dm", h, m)
     end
     return string.format("%dm", m)
+end
+
+-- "claude-opus-5-6" -> "Opus 5.6"; ids that don't fit that shape are shown as is.
+local function fmt_model(id)
+    local name = id:gsub("^claude%-", ""):gsub("%[.*%]$", ""):gsub("%-%d%d%d%d%d%d%d%d$", "")
+    local family, version = name:match("^(%a+)%-([%d%-]+)$")
+    if not family then
+        return name
+    end
+    return family:sub(1, 1):upper() .. family:sub(2) .. " " .. version:gsub("%-", ".")
+end
+
+-- Directory the Claude terminal was started in, taken from its buffer name
+-- (term://{cwd}//{pid}:{cmd}). vim-rooter moves Neovim's own cwd around as
+-- buffers change, so that is only the fallback.
+local function claude_cwd()
+    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+        local cwd, cmd = vim.api.nvim_buf_get_name(buf):match("^term://(.-)//%d+:(.*)$")
+        if cwd and cmd:match("claude") then
+            return vim.fn.fnamemodify(cwd, ":p"):gsub("(.)/$", "%1")
+        end
+    end
+    return vim.fn.getcwd()
+end
+
+-- Model of the last reply in the newest transcript. ccusage can't tell: it only
+-- lists every model used in the block. Transcripts grow to many MB, so read
+-- backwards from the end, widening the window until a reply turns up.
+local function current_model()
+    -- Same slug rule as session_dir() in plugins/claudecode.lua.
+    local slug = claude_cwd():gsub("[^%w]", "-")
+    local newest, newest_time
+    for _, path in ipairs(vim.fn.glob(vim.fn.expand("~/.claude/projects/") .. slug .. "/*.jsonl", false, true)) do
+        local time = vim.fn.getftime(path)
+        if not newest or time > newest_time then
+            newest, newest_time = path, time
+        end
+    end
+    local fd = newest and io.open(newest, "r")
+    if not fd then
+        return nil
+    end
+    local size = fd:seek("end")
+    local window = 256 * 1024
+    local model
+    repeat
+        fd:seek("set", math.max(size - window, 0))
+        local tail = vim.split(fd:read("*a") or "", "\n", { plain = true })
+        for i = #tail, 1, -1 do
+            if tail[i]:find('"type":"assistant"', 1, true) then
+                local ok, entry = pcall(vim.json.decode, tail[i], { luanil = { object = true, array = true } })
+                local id = ok and entry.type == "assistant" and not entry.isSidechain and entry.message and entry.message.model
+                -- Claude Code's own notices are logged as model "<synthetic>".
+                if id and not id:match("^<") then
+                    model = fmt_model(id)
+                    break
+                end
+            end
+        end
+        local done = model or window >= size or window >= MAX_TAIL
+        window = window * 4
+    until done
+    fd:close()
+    return model
 end
 
 local function ccusage_cmd()
@@ -110,6 +176,10 @@ function M.render()
         return
     end
     local ls = lines()
+    local model = current_model()
+    if model then
+        table.insert(ls, 2, " " .. model)
+    end
     local width = 0
     for _, l in ipairs(ls) do
         width = math.max(width, vim.fn.strdisplaywidth(l))
